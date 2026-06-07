@@ -1,4 +1,7 @@
-﻿namespace stage2_Assignment
+﻿using stage2_Assignment.Classess;
+using stage2_Assignment.Interface;
+
+namespace stage2_Assignment
 {
     internal class Program
     {
@@ -91,26 +94,128 @@
 
 
 
-            int[] tables = { 2, 3, 4, 6 };
+            //int[] tables = { 2, 3, 4, 6 };
 
-            for (int i = 0; i < tables.Length; i++)
-            {
-                int number = tables[i];
+            //for (int i = 0; i < tables.Length; i++)
+            //{
+            //    int number = tables[i];
 
-                Console.WriteLine(number + " Times Table");
+            //    Console.WriteLine(number + " Times Table");
 
-                for (int j = 1; j <= 12; j++)
-                {
-                    Console.WriteLine(number + " x " + j + " = " + (number * j));
-                }
+            //    for (int j = 1; j <= 12; j++)
+            //    {
+            //        Console.WriteLine(number + " x " + j + " = " + (number * j));
+            //    }
 
-                Console.WriteLine();
-            }
+            //    Console.WriteLine();
+            //}
 
             #endregion
 
             //Well done. Although you were instructed to create separate files or project for each of the task. But that's fine.
             // Just follow the instructions next time
+
+
+
+
+
+
+            #region  Task 1 Person Class
+            /*
+            Person daniel = new Person("Daniel", 30, "New York");
+            daniel.Print();
+
+            Person Joy = new Person();
+            Joy.Print();
+
+            Console.WriteLine("................................");
+            //Testing for when age is negative  
+            try
+            {
+                Person negativeAge = new Person("Negative Age", -5, "Unknown");
+            }
+            catch (ArgumentException exception)
+            {
+                Console.WriteLine($"Validation error: {exception.Message}");
+            }
+            */
+            #endregion
+
+
+            #region  Task 2 – Bank Account (Encapsulation) 
+            /*
+
+            var account = new BankAccount("Muiz", 100_000);
+
+            account.Deposit(50_000);
+            account.PrintStatement();
+
+            Console.WriteLine("...................................");
+            Console.WriteLine("Attempting to withdraw #30,000...");
+
+            bool withdrawalSuccessful = account.Withdraw(30_000);
+
+            Console.WriteLine(withdrawalSuccessful ? "Withdrawal successful." : "Withdrawal failed.");
+            account.PrintStatement();
+
+
+            Console.WriteLine("...................................");
+            bool secondWithdrawal = account.Withdraw(200_000);
+            Console.WriteLine(secondWithdrawal ? "Withdrawal successful." : "Withdrawal failed.");
+            account.PrintStatement();
+            */
+
+            #endregion
+
+
+            #region Task 3 – Animal Hierarchy (Inheritance & Polymorphism) 
+            /*
+            Animal[] animals =
+           {
+                new Dog("Buddy"),
+                new Cat("Luna"),
+                new Cow("Bessie"),
+                new Dog("Max"),
+                new Cat("Milo")
+            };
+
+            foreach (Animal animal in animals)
+            {
+                animal.Speak();
+            }
+            */
+
+            #endregion
+
+            #region Task 4 – Shape Calculator (Abstract Class) 
+            /*
+            Circle circle = new Circle(5, "red");
+            circle.Describe();
+
+            Rectangle rectangle = new Rectangle(4, 6, "blue");
+            rectangle.Describe();
+            */
+            //Shape shape = new Shape();
+            // This line will cause a compile-time error because Shape is an abstract class and cannot be instantiated.
+
+            #endregion
+
+
+            #region Task 5 – Moveable Player (Interface)
+            /*
+            var player = new Player();
+
+            MoveAnything(player, 10, 20);
+
+            player.Save();
+            */
+            #endregion
+
         }
+        public static void MoveAnything(IMoveable thing, int x, int y)
+        {
+            thing.Move(x, y);
+        }
+
     }
 }
