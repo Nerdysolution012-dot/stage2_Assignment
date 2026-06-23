@@ -5,6 +5,7 @@ using StudentRecordAPI.Model;
 
 namespace StudentRecordAPI.Controllers;
 
+//When making database calls, always await the call since its asynchronous
 [Route("api/[controller]")]
 [ApiController]
 public class StudentsController : ControllerBase
