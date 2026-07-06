@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using StudentRecordAPI.Data;
+using StudentRecordAPI.Dtos;
 using StudentRecordAPI.Model;
 
 namespace StudentRecordAPI.Controllers;
@@ -10,31 +11,26 @@ namespace StudentRecordAPI.Controllers;
 [ApiController]
 public class StudentsController : ControllerBase
 {
-    private readonly AppDbContext context;
+    private readonly IstudentRepo _studentRepo;
 
-    public StudentsController(AppDbContext _context)
+    public StudentsController(IstudentRepo studentRepo)
     {
-        context = _context;
+        _studentRepo = studentRepo;
     }
 
 
     [HttpGet]
-    public ActionResult<Student> GetAllStudents()
+    public async Task<ActionResult<IEnumerable<StudentDto>>> GetAllStudents()
     {
 
-        var students = context.Students.ToList();
+        var students = await _studentRepo.GetStudents();
         return Ok(students);
     }
 
     [HttpGet("{id:int}")]
-    public ActionResult<Student> GetStudent(int id)
+    public async Task<ActionResult<StudentDto?>> GetStudent(int id)
     {
-        if (id < 0)
-        {
-            return BadRequest($"{id} cant be negative");
-        }
-
-        var exisitingStudent = context.Students.FirstOrDefault(x => x.Id == id);
+        var exisitingStudent = await _studentRepo.GetStudentById(id);
 
         if (exisitingStudent == null)
         {
@@ -45,50 +41,47 @@ public class StudentsController : ControllerBase
     }
 
     [HttpPost]
-    public ActionResult<Student> CreateStudent([FromBody] Student student)
+    public async Task<ActionResult<StudentDto>> CreateStudent([FromBody] CreateStudentDto studentDto)
     {
-        if (student == null)
+        if (studentDto == null)
         {
             return BadRequest("Student cant be null");
         }
 
-        context.Students.Add(student);
-        context.SaveChanges();
-        return CreatedAtAction(nameof(GetStudent), new { id = student.Id }, student);
+        var student = new CreateStudentDto
+        {
+            FullName = studentDto.FullName,
+            Email = studentDto.Email,
+            Age = studentDto.Age,
+            EnrolmentDate = DateTime.UtcNow
+        };
+
+        var createdStudent = await _studentRepo.AddStudent(student);
+        return CreatedAtAction(nameof(GetStudent), new { id = createdStudent.Id }, createdStudent);
     }
 
     [HttpPut("{id:int}")]
-    public ActionResult UpdateStudent(int id, Student student)
+    public async Task<ActionResult<bool>> UpdateStudent(int id, UpdateStudentDto studentUpdateDto)
     {
-        if (id != student.Id)
-        {
-            return BadRequest("Id in the URL does not match Id in the body");
-        }
-
-        var existingStudent = context.Students.FirstOrDefault(x => x.Id == id);
-
-        if (existingStudent == null)
+        var response = await _studentRepo.UpdateStudent(studentUpdateDto, id);
+        if (!response)
         {
             return NotFound($"Student with Id {id} not found");
         }
-        existingStudent.FullName = student.FullName;
-        existingStudent.Age = student.Age;
-        existingStudent.Email = student.Email;
-        existingStudent.EnrolmentDate = student.EnrolmentDate;
-        context.SaveChanges();
+
         return NoContent();
     }
 
     [HttpDelete("{id:int}")]
-    public ActionResult DeleteStudent(int id)
+    public async Task<ActionResult<bool>> DeleteStudent(int id)
     {
-        var existingStudent = context.Students.FirstOrDefault(x => x.Id == id);
-        if (existingStudent == null)
+        var response = await _studentRepo.DeleteStudent(id);
+
+        if (!response)
         {
             return NotFound($"Student with Id {id} not found");
         }
-        context.Students.Remove(existingStudent);
-        context.SaveChanges();
+
         return NoContent();
     }
 }

@@ -12,8 +12,8 @@ using StudentRecordAPI.Data;
 namespace StudentRecordAPI.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260621184352_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20260706191006_InitialMigration")]
+    partial class InitialMigration
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
