@@ -1,93 +1,215 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using StudentRecordAPI.Data;
+using StudentRecordAPI.Dtos;
 using StudentRecordAPI.Model;
+using StudentRecordAPI.Repository;
+using StudentRecordAPI.Services.Interfaces;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace StudentRecordAPI.Controllers;
 
-[Route("api/[controller]")]
 [ApiController]
+[Route("api/[controller]")]
 public class StudentsController : ControllerBase
 {
-    private readonly AppDbContext context;
+    private readonly IStudentRepository _studentService;
 
-    public StudentsController(AppDbContext _context)
+    public StudentsController(IStudentRepository studentService)
     {
-        context = _context;
+        _studentService = studentService;
     }
 
-
     [HttpGet]
-    public ActionResult<Student> GetAllStudents()
+    public async Task<ActionResult<List<StudentDto>>> GetAll()
     {
+        var students = await _studentService.GetAllAsync();
 
-        var students = context.Students.ToList();
         return Ok(students);
     }
 
     [HttpGet("{id:int}")]
-    public ActionResult<Student> GetStudent(int id)
+    public async Task<ActionResult<StudentDto>> GetById(
+        int id)
     {
-        if (id < 0)
+        var result = await _studentService.GetByIdAsync(id);
+        if (!result.IsSuccessful)
         {
-            return BadRequest($"{id} cant be negative");
+            return NotFound(new
+            {
+                message = result.Message
+            });
         }
 
-        var exisitingStudent = context.Students.FirstOrDefault(x => x.Id == id);
-
-        if (exisitingStudent == null)
-        {
-            return NotFound($"{id} doesnt existing");
-        }
-
-        return Ok(exisitingStudent);
+        return Ok(result.Data);
     }
 
     [HttpPost]
-    public ActionResult<Student> CreateStudent([FromBody] Student student)
+    public async Task<ActionResult<StudentDto>> Create(CreateStudentDto createStudentDto)
+
     {
-        if (student == null)
+        var result = await _studentService.CreateAsync(createStudentDto);
+
+
+        if (!result.IsSuccessful)
         {
-            return BadRequest("Student cant be null");
+            return BadRequest(new
+            {
+                message = result.Message
+            });
         }
 
-        context.Students.Add(student);
-        context.SaveChanges();
-        return CreatedAtAction(nameof(GetStudent), new { id = student.Id }, student);
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = result.Data!.Id },
+            result.Data);
     }
 
     [HttpPut("{id:int}")]
-    public ActionResult UpdateStudent(int id, Student student)
+    public async Task<IActionResult> Update(
+        int id,
+        UpdateStudentDto updateStudentDto)
     {
-        if (id != student.Id)
+        var result = await _studentService.UpdateAsync(
+            id,
+            updateStudentDto);
+
+        if (result.ResultType ==
+            ServiceResultType.NotFound)
         {
-            return BadRequest("Id in the URL does not match Id in the body");
+            return NotFound(new
+            {
+                message = result.Message
+            });
         }
 
-        var existingStudent = context.Students.FirstOrDefault(x => x.Id == id);
-
-        if (existingStudent == null)
+        if (result.ResultType ==
+            ServiceResultType.BadRequest)
         {
-            return NotFound($"Student with Id {id} not found");
+            return BadRequest(new
+            {
+                message = result.Message
+            });
         }
-        existingStudent.FullName = student.FullName;
-        existingStudent.Age = student.Age;
-        existingStudent.Email = student.Email;
-        existingStudent.EnrolmentDate = student.EnrolmentDate;
-        context.SaveChanges();
+
         return NoContent();
     }
 
     [HttpDelete("{id:int}")]
-    public ActionResult DeleteStudent(int id)
+    public async Task<IActionResult> Delete(int id)
     {
-        var existingStudent = context.Students.FirstOrDefault(x => x.Id == id);
-        if (existingStudent == null)
+        var result =
+            await _studentService.DeleteAsync(id);
+
+        if (!result.IsSuccessful)
         {
-            return NotFound($"Student with Id {id} not found");
+            return NotFound(new
+            {
+                message = result.Message
+            });
         }
-        context.Students.Remove(existingStudent);
-        context.SaveChanges();
+
         return NoContent();
     }
+
+    [HttpGet("{id:int}/enrollments")]
+    public async Task<
+        ActionResult<List<StudentEnrollmentDto>>>
+        GetEnrollments(int id)
+    {
+        var result =
+            await _studentService
+                .GetStudentEnrollmentsAsync(id);
+
+        if (!result.IsSuccessful)
+        {
+            return NotFound(new
+            {
+                message = result.Message
+            });
+        }
+
+        return Ok(result.Data);
+    }
 }
+
+//[ApiController]
+//[Route("api/[controller]")]
+//public class StudentsController : ControllerBase
+//{
+//    private readonly IstudentRepo _studentRepo;
+//    private readonly AppDbContext _context;
+
+//    public StudentsController(IstudentRepo studentRepo, AppDbContext context)
+//    {
+//        _studentRepo = studentRepo;
+//        _context = context;
+//    }
+
+//    [HttpGet]
+//    public async Task<ActionResult<IEnumerable<StudentDto>>> GetAllStudents()
+//    {
+//        var students = await _studentRepo.GetStudents();
+//        return Ok(students);
+//    }
+
+//    [HttpGet("{id:int}")]
+//    public async Task<ActionResult<StudentDto?>> GetStudent(int id)
+//    {
+//        var existingStudent = await _studentRepo.GetStudentById(id);
+//        if (existingStudent == null) return NotFound($"{id} doesn't exist");
+//        return Ok(existingStudent);
+//    }
+
+//    [HttpPost]
+//    public async Task<ActionResult<StudentDto>> CreateStudent([FromBody] CreateStudentDto studentDto)
+//    {
+//        if (studentDto == null)
+//            return BadRequest("Student cannot be null.");
+
+//        // [ApiController] enforces ModelState and will automatically return 400 with default body when invalid.
+
+//        // Business-rule: DepartmentId must reference an existing department
+//        var deptExists = await _context.Departments.AnyAsync(d => d.Id == studentDto.DepartmentId);
+//        if (!deptExists)
+//            return BadRequest(new { message = "Department does not exist." });
+
+//        // Business-rule: enrolment date cannot be in the future
+//        if (studentDto.EnrolmentDate > DateTime.UtcNow)
+//            return BadRequest(new { message = "EnrolmentDate cannot be in the future." });
+
+//        var createdStudent = await _studentRepo.AddStudent(studentDto);
+//        return CreatedAtAction(nameof(GetStudent), new { id = createdStudent.Id }, createdStudent);
+//    }
+
+//    [HttpPut("{id:int}")]
+//    public async Task<ActionResult> UpdateStudent(int id, [FromBody] UpdateStudentDto studentUpdateDto)
+//    {
+//        if (studentUpdateDto == null) return BadRequest();
+
+//        // Business-rule: DepartmentId must reference existing department
+//        var deptExists = await _context.Departments.AnyAsync(d => d.Id == studentUpdateDto.DepartmentId);
+//        if (!deptExists)
+//            return BadRequest(new { message = "Department does not exist." });
+
+//        // Business-rule: enrolment date cannot be in the future
+//        if (studentUpdateDto.EnrolmentDate > DateTime.UtcNow)
+//            return BadRequest(new { message = "EnrolmentDate cannot be in the future." });
+
+//        var response = await _studentRepo.UpdateStudent(studentUpdateDto, id);
+//        if (!response) return NotFound($"Student with Id {id} not found");
+
+//        return NoContent();
+//    }
+
+//    [HttpDelete("{id:int}")]
+//    public async Task<ActionResult> DeleteStudent(int id)
+//    {
+//        var response = await _studentRepo.DeleteStudent(id);
+//        if (!response) return NotFound($"Student with Id {id} not found");
+//        return NoContent();
+//    }
+//}
