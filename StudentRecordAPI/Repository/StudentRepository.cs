@@ -1,119 +1,201 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using StudentRecordAPI.Data;
 using StudentRecordAPI.Dtos;
 using StudentRecordAPI.Model;
+using StudentRecordAPI.Repository;
+using StudentRecordAPI.Services.Interfaces;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
-public class StudentRepo : IstudentRepo
+namespace StudentRecordAPI.Repository
 {
-
-    private readonly AppDbContext _context;
-    public StudentRepo(AppDbContext context)
+    public class StudentRepository : IStudentRepository
     {
-        _context = context;
-    }
-
-    public async Task<IEnumerable<StudentDto>> GetStudents()
-    {
-        var students = await _context.Students.ToListAsync();
-
-        var response = students.Select(x => new StudentDto
+        private readonly AppDbContext _context;
+        public StudentRepository(AppDbContext context)
         {
-            Id = x.Id,
-            FullName = x.FullName,
-            Email = x.Email,
-            Age = x.Age,
-            EnrolmentDate = x.EnrolmentDate
-        }).ToList();
-
-        return response;
-    }
-
-
-    public async Task<StudentDto?> GetStudentById(int id)
-    {
-        var student = _context.Students.FirstOrDefault(x => x.Id == id);
-
-        if (student == null)
-        {
-            return null;
+            _context = context;
         }
 
-        var studentDto = new StudentDto
+        public async Task<List<StudentDto>> GetAllAsync()
         {
-            Id = student.Id,
-            FullName = student.FullName,
-            Email = student.Email,
-            Age = student.Age,
-            EnrolmentDate = student.EnrolmentDate
-        };
+            return await _context.Students
+                .AsNoTracking()
+                .OrderBy(student => student.FullName)
+                .Select(student => new StudentDto
+                {
+                    Id = student.Id,
+                    FullName = student.FullName,
+                    Email = student.Email,
+                    Age = student.Age,
+                    EnrolmentDate = student.EnrolmentDate,
+                    DepartmentId = student.DepartmentId,
+                    DepartmentName = student.Department.Name,
 
-        return studentDto;
-    }
-
-    public async Task<StudentDto> AddStudent(CreateStudentDto studentDto)
-    {
-        var newStudent = new Student
-        {
-            FullName = studentDto.FullName,
-            Email = studentDto.Email,
-            Age = studentDto.Age,
-            EnrolmentDate = DateTime.UtcNow
-        };
-
-        _context.Students.Add(newStudent);
-        await _context.SaveChangesAsync();
-
-        var createdStudentDto = new StudentDto
-        {
-            Id = newStudent.Id,
-            FullName = newStudent.FullName,
-            Email = newStudent.Email,
-            Age = newStudent.Age,
-            EnrolmentDate = newStudent.EnrolmentDate
-        };
-
-        return createdStudentDto;
-    }
-
-    public async Task<bool> DeleteStudent(int id)
-    {
-        var existingData = _context.Students.FirstOrDefault(x => x.Id == id);
-
-        if (existingData == null)
-        {
-            return false;
+                    EnrolledCourseTitles = student.Enrollments
+                        .Select(enrollment => enrollment.Course.Title)
+                        .ToList()
+                })
+                .ToListAsync();
         }
 
-        _context.Students.Remove(existingData);
-        await _context.SaveChangesAsync();
-        return true;
-    }
-
-    public async Task<bool> UpdateStudent(UpdateStudentDto studentUpdateDto, int id)
-    {
-        var student = new Student
+        public async Task<ServiceResult<StudentDto>>
+            GetByIdAsync(int id)
         {
-            FullName = studentUpdateDto.FullName,
-            Email = studentUpdateDto.Email,
-            Age = studentUpdateDto.Age
-        };
+            var student = await _context.Students
+                .AsNoTracking()
+                .Where(student => student.Id == id)
+                .Select(student => new StudentDto
+                {
+                    Id = student.Id,
+                    FullName = student.FullName,
+                    Email = student.Email,
+                    Age = student.Age,
+                    EnrolmentDate = student.EnrolmentDate,
+                    DepartmentId = student.DepartmentId,
+                    DepartmentName = student.Department.Name,
 
-        var existingData = _context.Students.FirstOrDefault(x => x.Id == id);
+                    EnrolledCourseTitles = student.Enrollments
+                        .Select(enrollment => enrollment.Course.Title)
+                        .ToList()
+                })
+                .FirstOrDefaultAsync();
 
-        if (existingData == null)
-        {
-            return false;
+            if (student is null)
+            {
+                return ServiceResult<StudentDto>.NotFound(
+                    "Student not found.");
+            }
+
+            return ServiceResult<StudentDto>.Success(student);
         }
 
+        public async Task<ServiceResult<StudentDto>>
+            CreateAsync(CreateStudentDto createStudentDto)
+        {
+            // Business rule: the enrolment date cannot be in the future.
+            if (createStudentDto.EnrolmentDate.Date > DateTime.Today)
+            {
+                return ServiceResult<StudentDto>.BadRequest(
+                    "EnrolmentDate cannot be in the future.");
+            }
 
+            // Business rule: the supplied department must exist.
+            var departmentExists = await _context.Departments
+                .AnyAsync(department =>
+                    department.Id == createStudentDto.DepartmentId);
 
-        existingData.FullName = student.FullName;
-        existingData.Email = student.Email;
-        existingData.Age = student.Age;
+            if (!departmentExists)
+            {
+                return ServiceResult<StudentDto>.BadRequest(
+                    "Department does not exist.");
+            }
 
-        await _context.SaveChangesAsync();
-        return true;
+            var student = new Student
+            {
+                FullName = createStudentDto.FullName.Trim(),
+                Email = createStudentDto.Email.Trim(),
+                Age = createStudentDto.Age,
+                EnrolmentDate = createStudentDto.EnrolmentDate,
+                DepartmentId = createStudentDto.DepartmentId
+            };
 
+            _context.Students.Add(student);
+
+            await _context.SaveChangesAsync();
+
+            return await GetByIdAsync(student.Id);
+        }
+
+        public async Task<ServiceResult> UpdateAsync(
+            int id,
+            UpdateStudentDto updateStudentDto)
+        {
+            var student = await _context.Students
+                .FindAsync(id);
+
+            if (student is null)
+            {
+                return ServiceResult.NotFound(
+                    "Student not found.");
+            }
+
+            if (updateStudentDto.EnrolmentDate.Date > DateTime.Today)
+            {
+                return ServiceResult.BadRequest(
+                    "EnrolmentDate cannot be in the future.");
+            }
+
+            var departmentExists = await _context.Departments
+                .AnyAsync(department =>
+                    department.Id == updateStudentDto.DepartmentId);
+
+            if (!departmentExists)
+            {
+                return ServiceResult.BadRequest(
+                    "Department does not exist.");
+            }
+
+            student.FullName = updateStudentDto.FullName.Trim();
+            student.Email = updateStudentDto.Email.Trim();
+            student.Age = updateStudentDto.Age;
+            student.EnrolmentDate = updateStudentDto.EnrolmentDate;
+            student.DepartmentId = updateStudentDto.DepartmentId;
+
+            await _context.SaveChangesAsync();
+
+            return ServiceResult.Success();
+        }
+
+        public async Task<ServiceResult> DeleteAsync(int id)
+        {
+            var student = await _context.Students
+                .FindAsync(id);
+
+            if (student is null)
+            {
+                return ServiceResult.NotFound(
+                    "Student not found.");
+            }
+
+            _context.Students.Remove(student);
+
+            await _context.SaveChangesAsync();
+
+            return ServiceResult.Success();
+        }
+
+        public async Task<ServiceResult<List<StudentEnrollmentDto>>>
+            GetStudentEnrollmentsAsync(int studentId)
+        {
+            var studentExists = await _context.Students
+                .AnyAsync(student => student.Id == studentId);
+
+            if (!studentExists)
+            {
+                return ServiceResult<List<StudentEnrollmentDto>>
+                    .NotFound("Student not found.");
+            }
+
+            var enrollments = await _context.Enrollments
+                .AsNoTracking()
+                .Where(enrollment =>
+                    enrollment.StudentId == studentId)
+                .Select(enrollment => new StudentEnrollmentDto
+                {
+                    EnrollmentId = enrollment.Id,
+                    CourseId = enrollment.CourseId,
+                    CourseTitle = enrollment.Course.Title,
+                    EnrollmentDate = enrollment.EnrollmentDate,
+                    Grade = enrollment.Grade
+                })
+                .ToListAsync();
+
+            return ServiceResult<List<StudentEnrollmentDto>>
+                .Success(enrollments);
+        }
     }
 }
